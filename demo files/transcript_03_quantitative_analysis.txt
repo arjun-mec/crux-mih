@@ -1,0 +1,35 @@
+Meeting Date: December 10, 2025
+Duration: 75 Minutes
+Attendees: Mr. Sharma (Portfolio Manager), Rohan (Equity Analyst), Neha (Data Scientist)
+
+[00:00:00] Mr. Sharma: Good morning. Let's dive straight into the numbers. We have two weeks until the end of the quarter, and I want to review the performance of our current simulation model against the benchmark NIFTY 50. Neha, have you finished running the backtesting scripts for the new momentum strategy?
+
+[00:00:25] Neha: Yes, Mr. Sharma. I ran the Python scripts overnight. We pulled 5 years of historical daily data for the top 100 NSE stocks using the yfinance library, cleaned the data using pandas, and applied our custom dual moving average crossover strategy—specifically looking at the 20-day and 50-day EMAs.
+
+[00:00:50] Mr. Sharma: And the results? What kind of drawdown are we looking at during the market corrections?
+
+[00:01:00] Neha: The maximum drawdown was 14.2% during the broad market sell-off last year, which is significantly better than the index's 18% drop. The annualized return sits at about 16.5%. However, the strategy generates a lot of false signals in sideways markets. We are experiencing high churn, which, if this were a real-money portfolio, would eat into our margins due to brokerage and STT (Securities Transaction Tax).
+
+[00:01:35] Rohan: If I can interject here, the high churn is exactly why I've been advocating for a more fundamental overlay rather than relying purely on technical momentum. We are taking on too much noise. Look at our exposure in the metals sector. The script keeps triggering buy-and-sell signals on Vedanta every few weeks. 
+
+[00:02:00] Mr. Sharma: Vedanta is highly cyclical and extremely volatile right now. Rohan, what is your fundamental read on it? Should we hard-code an exception to hold, or exit entirely?
+
+[00:02:15] Rohan: I say we hold, but cap the position size at 4% of the total portfolio. Fundamentally, their dividend yield is incredibly attractive, currently hovering around 12%. Even if the capital appreciation is flat for the next two quarters due to the global commodity cycle cooling down, that dividend acts as a massive cushion. We shouldn't let a short-term moving average script trade us out of a high-yield asset right before the ex-dividend date.
+
+[00:02:50] Neha: I can adjust the Python script to add a parameter for dividend yield. We can set a rule that if a stock yields over 8%, the moving average crossover signals require a confirmation from volume data before executing a trade. That should filter out the chop.
+
+[00:03:10] Mr. Sharma: I like that approach, Neha. Implement that volume confirmation filter. Now, let's pivot to the banking sector. We are currently underweight on private banks. Rohan, you sent me a note yesterday about South Indian Bank. Walk us through your thesis.
+
+[00:03:30] Rohan: Right. South Indian Bank has been under the radar, but their latest quarterly results showed a significant improvement in asset quality. Their Gross NPA (Non-Performing Assets) dropped by 40 basis points, and their provision coverage ratio is looking very healthy. Furthermore, management has aggressively guided for a reduction in cost-to-income ratio. It’s trading at a price-to-book of around 0.8, which is cheap compared to peers. I think there's a strong turnaround story here.
+
+[00:04:05] Mr. Sharma: It's a mid-cap, though. It introduces higher beta to the portfolio. Neha, if we allocate 5% of our capital to South Indian Bank, replacing our position in HDFC, how does that affect the overall portfolio volatility in the simulation?
+
+[00:04:25] Neha: Give me a second to run that through the matrix... Okay. Because HDFC is a heavy weight in the index and relatively stable, swapping it for a mid-cap like South Indian Bank does increase our portfolio beta from 0.92 to roughly 1.05. We will track the broader market much more aggressively. 
+
+[00:04:55] Mr. Sharma: Okay, I'm willing to accept that risk for the simulation. Rohan, draft a one-page summary on the South Indian Bank turnaround thesis for the investment committee. Neha, update the Python script with the volume confirmation rule and re-run the 5-year backtest. I want to see if the churn rate drops below our 10% threshold.
+
+[00:05:20] Neha: Understood. I'll have the new Jupyter notebook exported and sent to both of you by tomorrow morning.
+
+[00:05:28] Mr. Sharma: Excellent. Let's meet again on Thursday to review the updated figures. Thank you both.
+
+[00:05:35] [Meeting Ends]

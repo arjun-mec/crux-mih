@@ -1,0 +1,39 @@
+Meeting Date: November 18, 2025
+Duration: 60 Minutes
+Attendees: Arun (Project Lead), Divya (Hardware Engineer), Kiran (Firmware Developer)
+
+[00:00:05] Arun: Alright, recording is on. Let's get started. The main agenda today is the integration of the MPU6050 and the GPS module with the ESP32. We’ve been seeing some weird data anomalies in the last field test. Divya, do you want to start with the hardware side? Are we looking at a power delivery issue or signal noise?
+
+[00:00:28] Divya: I’ve been probing the I2C lines all morning. The power delivery from the 18650 battery pack is stable. We are holding a solid 3.3V across the rails. The issue seems to be noise on the SDA and SCL lines when the GPS module searches for a satellite lock. It draws a spike in current, and I think we are getting some electromagnetic interference. 
+
+[00:01:05] Kiran: That actually explains a lot. From the firmware side, I’m seeing the ESP32 completely drop the I2C connection to the accelerometer about two minutes into the boot cycle. The standard Wire library in Arduino IDE just hangs. I had to write a software reset routine just to keep the logging loop alive, but obviously, that means we are losing chunks of spatial data.
+
+[00:01:32] Arun: We can't afford to lose data, especially if we are trying to map transient events like sudden vertical acceleration. Divya, can we add pull-up resistors to the I2C lines, or maybe isolate the power supply for the GPS?
+
+[00:02:00] Divya: I already have 4.7k pull-ups on the board. I could try dropping them to 2.2k to see if stronger pull-ups overcome the noise. As for isolating the power, I’d need to spin a new PCB revision to add an LDO voltage regulator specifically for the GPS. That's going to add a week to our timeline. 
+
+[00:02:25] Kiran: Before we re-spin the board, what if I lower the I2C clock speed in the firmware? If we drop it from 400 kHz to 100 kHz, it might be less susceptible to the noise spikes. We don't really need a massive data rate just to read 6 axes of motion at 50Hz.
+
+[00:03:00] Arun: That’s a great idea, Kiran. Let’s try the software fix first. What about the GPS polling rate? Are we still polling at 1Hz?
+
+[00:03:10] Kiran: Yes, standard 1Hz over UART. The parsing is handled by the TinyGPS++ library. However, I want to bring up another issue: memory management. I'm dynamically allocating memory for the data strings before writing them to the SD card, and I think we might be running into heap fragmentation. 
+
+[00:03:35] Arun: How much free heap do we have on the ESP32 right now?
+
+[00:03:40] Kiran: About 120KB at boot, but after 30 minutes of running, it drops to around 40KB and fluctuates. If it drops too low, the SD card write fails. 
+
+[00:04:00] Arun: Okay, we need to move away from dynamic allocation. Let's set up a static circular buffer for the sensor data. Write chunks of 512 bytes directly to the SD card to optimize the SPI transaction. 
+
+[00:04:15] Kiran: I can implement a static buffer. I'll also add a task watchdog timer in FreeRTOS so if the SD write blocks for more than a second, we don't crash the whole system. 
+
+[00:04:30] Divya: Speaking of the SD card, make sure you are using the hardware SPI pins, not the bit-banged ones. I routed the PCB specifically for HSPI. 
+
+[00:04:42] Kiran: Good catch. I'll double-check the pin definitions in the header file. 
+
+[00:04:50] Arun: Excellent. So, action items: Kiran, you will drop the I2C clock speed to 100kHz and implement a static buffer for the SD writes. Divya, you will prep a breadboard prototype with stronger pull-up resistors just in case the software fix doesn't work. Let's aim to have a new bench test ready by Thursday afternoon. 
+
+[00:05:15] Kiran: Sounds good. I'll push the new firmware branch by end of day tomorrow. 
+
+[00:05:20] Arun: Perfect. Thanks, team. We have to get this stable before we start drafting the methodology section for the conference paper next month. Let's wrap it up here.
+
+[00:05:35] [Meeting Ends]

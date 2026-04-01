@@ -1,0 +1,37 @@
+Meeting Date: February 03, 2026
+Duration: 55 Minutes
+Attendees: Sarah (Tech Lead), Jay (Frontend Developer), Maya (Lead Designer)
+
+[00:00:00] Sarah: Hey everyone, thanks for joining. We have a hard stop at the top of the hour. Today we need to finalize the frontend stack for the new web portal and do a thorough review of Maya’s latest Figma files. Jay, let's start with the tech stack. Are we locked in?
+
+[00:00:20] Jay: Yeah, after doing some benchmarking over the weekend, I strongly recommend we use React with Vite as our bundler. We initially talked about Next.js, but since this is primarily a single-page dashboard with client-side routing and heavily gated behind authentication, we don't really need Server-Side Rendering or the SEO benefits Next provides. Vite's Hot Module Replacement is incredibly fast, which will speed up development time significantly.
+
+[00:00:55] Sarah: I agree. Next.js might be overkill for this specific project. Are we sticking with Tailwind CSS for styling?
+
+[00:01:05] Jay: Yes, but with a caveat. Maya's new designs heavily feature a "liquid glass" aesthetic—lots of transparency, background blurs, and layered gradients. Tailwind is great, but managing complex `backdrop-filter` utility classes can get messy. I want to use standard CSS modules for the specific glassmorphism components to keep the markup clean.
+
+[00:01:35] Maya: I'm glad you brought up the glass effect, Jay. I've had some concerns about browser compatibility. I noticed during my own prototyping that Safari handles the `backdrop-filter: blur()` differently than Chrome. On older iOS devices, it sometimes just renders as a solid semi-transparent gray box, which ruins the depth hierarchy I designed.
+
+[00:02:05] Jay: You're completely right. Safari has historically struggled with that property, especially when layered over animated backgrounds. My plan is to write a CSS feature query—an `@supports` rule. If the browser fully supports the backdrop blur, they get the full liquid glass theme. If not, we fall back to a subtle, opaque gradient that mimics the color palette but drops the blur. 
+
+[00:02:35] Maya: That fallback sounds acceptable, as long as the contrast ratios for the text on top remain WCAG AA compliant. Can we do a quick staging deployment just to test that fallback on physical devices before we build out the whole component library?
+
+[00:02:55] Sarah: Yes, absolutely. Jay, can you spin up a minimum viable component—just one of the primary dashboard cards—and push it to a Vercel staging link by Friday? 
+
+[00:03:08] Jay: I can do that. I'll need the exact hex codes and the SVG assets for the background blobs exported from Figma today, though.
+
+[00:03:15] Maya: I will export them right after this call. I'm going to give you the SVGs, but I'll also provide WebP versions just in case the SVG rendering is too heavy on the CPU when animated.
+
+[00:03:30] Sarah: Good call, Maya. Now, regarding state management. Jay, are we using Redux, or can we get away with React Context?
+
+[00:03:40] Jay: Given the complexity of the user settings and the real-time data feeds, Context is going to cause too many unnecessary re-renders. But Redux is a lot of boilerplate. I want to propose using Zustand. It's a tiny, fast state-management solution that uses hooks. It's much cleaner and easier to maintain.
+
+[00:04:05] Sarah: I've heard good things about Zustand. Let's document that decision in the architecture wiki. So, summary of next steps: Maya exports assets today. Jay builds a test component with the fallback CSS for Safari and pushes to Vercel by Friday. I will draft the API integration specs for the backend team. 
+
+[00:04:30] Maya: One last thing—don't forget to include the custom font files I dropped in the drive. We are moving away from Inter and using a custom geometric sans-serif for the headers.
+
+[00:04:45] Jay: Got it. I'll set up the `@font-face` declarations. 
+
+[00:04:50] Sarah: Excellent. Great work, everyone. Talk to you tomorrow at standup.
+
+[00:04:55] [Meeting Ends]

@@ -1,0 +1,27 @@
+# IDE/OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Root level
+node_modules/
+dist/
+.env
+
+# Backend files
+backend/__pycache__/
+backend/venv/
+backend/.env
+backend/uploads/
+backend/firebase_credentials.json
+backend/test.db
+
+# Frontend files
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/local.env
+
+# Demo data (optional - include if you want samples, ignore if they are private)
+# data/
