@@ -195,11 +195,34 @@ async def update_meeting(meeting_id: str, request: UpdateMeetingRequest, user: d
 async def get_transcript(meeting_id: str, filename: str, user: dict = Depends(get_current_user)):
     user_uid = user['uid']
     file_path = os.path.join(UPLOAD_DIR, user_uid, meeting_id, filename)
-    if not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail="Transcript not found or access denied")
     with open(file_path, "r", encoding="utf-8") as f:
         content = f.read()
     return {"content": content}
+
+@app.delete("/api/meeting/{meeting_id}")
+async def delete_meeting(meeting_id: str, user: dict = Depends(get_current_user)):
+    user_uid = user['uid']
+    meeting_dir = os.path.join(UPLOAD_DIR, user_uid, meeting_id)
+    if not os.path.exists(meeting_dir):
+        raise HTTPException(status_code=404, detail="Meeting not found or access denied")
+    
+    # Optional: Delete file search store if it exists
+    metadata_path = os.path.join(meeting_dir, 'metadata.json')
+    if os.path.exists(metadata_path):
+        try:
+            with open(metadata_path, 'r', encoding='utf-8') as f:
+                metadata = json.load(f)
+                store_name = metadata.get("file_search_store_name")
+                if store_name and client:
+                    try:
+                        client.file_search_stores.delete(name=store_name)
+                    except Exception as e:
+                        print(f"Error deleting file search store: {e}")
+        except Exception as e:
+            print(f"Error reading metadata for deletion: {e}")
+
+    shutil.rmtree(meeting_dir)
+    return {"message": "Meeting deleted successfully"}
 
 # --- NEW: EXPORT ENDPOINT ---
 @app.get("/api/meeting/{meeting_id}/export")

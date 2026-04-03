@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { auth } from "./firebase";
-import { signOut } from "firebase/auth";
+import { signOut, updateProfile } from "firebase/auth";
 
-const Dashboard = ({ user, onUploadTrigger }) => {
+const Dashboard = ({ user, onUploadTrigger, onMeetingSelect }) => {
   const [meetings, setMeetings] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -26,8 +26,42 @@ const Dashboard = ({ user, onUploadTrigger }) => {
     fetchMeetings();
   }, [user]);
 
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [newName, setNewName] = useState(user.displayName || "");
+  const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+
+  const handleNameUpdate = async () => {
+    if (!newName.trim()) {
+      setIsEditingName(false);
+      setNewName(user.displayName || "");
+      return;
+    }
+    try {
+      await updateProfile(auth.currentUser, { displayName: newName });
+      setIsEditingName(false);
+    } catch (err) {
+      console.error("Error updating name:", err);
+    }
+  };
+
+  const handleDeleteMeeting = async (meetingId) => {
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(`http://localhost:8000/api/meeting/${meetingId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        setMeetings(prev => prev.filter(m => m.meeting_id !== meetingId));
+        setDeleteConfirmId(null);
+      }
+    } catch (err) {
+      console.error("Error deleting meeting:", err);
+    }
+  };
+
   const handleMeetingClick = (meetingId) => {
-    window.location.href = `/meeting/${meetingId}`; // Basic hard navigation to trigger deep link fetch
+    onMeetingSelect(meetingId);
   };
 
   return (
@@ -66,11 +100,29 @@ const Dashboard = ({ user, onUploadTrigger }) => {
           <span className="text-sm font-medium text-slate-500">Meetings</span>
         </div>
         <div className="flex items-center gap-6">
-          <div className="flex items-center gap-3 py-1.5 px-3 bg-white/40 dark:bg-slate-800/40 rounded-full border border-white/50">
-            <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center text-white text-xs font-bold uppercase">
-              {user.email.charAt(0)}
+          <div className="flex items-center gap-3 py-1.5 px-3 bg-white/40 dark:bg-slate-800/40 rounded-full border border-white/50 group hover:bg-white/60 transition-colors">
+            <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center text-white text-xs font-bold uppercase transition-all group-hover:scale-105">
+              {newName ? newName.charAt(0) : user.email.charAt(0)}
             </div>
-            <span className="text-sm font-bold text-slate-900 dark:text-slate-100 max-w-[120px] truncate">{user.email}</span>
+            {isEditingName ? (
+              <input
+                type="text"
+                autoFocus
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onBlur={handleNameUpdate}
+                onKeyDown={(e) => e.key === 'Enter' && handleNameUpdate()}
+                className="text-sm font-bold text-slate-900 dark:text-slate-100 bg-transparent border-b border-primary/50 focus:outline-none w-[120px]"
+              />
+            ) : (
+              <span
+                onClick={() => setIsEditingName(true)}
+                className="text-sm font-bold text-slate-900 dark:text-slate-100 max-w-[120px] truncate cursor-pointer hover:text-primary transition-colors flex items-center gap-1"
+              >
+                {newName || user.email}
+                <span className="material-symbols-outlined text-xs opacity-0 group-hover:opacity-100 transition-opacity">edit</span>
+              </span>
+            )}
           </div>
           <button onClick={() => signOut(auth)} className="text-xs font-bold text-error hover:underline transition-all">
             Log Out
@@ -79,23 +131,23 @@ const Dashboard = ({ user, onUploadTrigger }) => {
       </header>
 
       {/* Main Content */}
-      <main className="ml-64 pt-24 min-h-screen aura-grid pb-20">
+      <main className="ml-64 pt-24 h-screen overflow-y-auto aura-grid pb-20 no-scrollbar">
         <div className="max-w-7xl mx-auto px-8 lg:px-12">
-          
+
           {/* Hero / Header Section */}
           <section className="mb-12">
             <span className="font-headline font-medium text-primary text-sm tracking-widest uppercase mb-2 block">Crux HQ</span>
             <h2 className="text-[3.5rem] font-headline font-extrabold text-on-background tracking-tight leading-[1.1] mb-4">
-              Elevate your <span className="font-serif italic text-primary">Strategic</span> vision.
+              Welcome back, <span className="text-primary italic font-serif">{newName?.split(' ')[0] || 'Strategic'}</span>.
             </h2>
             <p className="text-body-lg text-secondary max-w-2xl leading-[1.6]">
-              Our AI-driven workspace synthesizes complex conversations into actionable architectural blueprints for your team's next major milestone.
+              Elevate your vision with AI-driven insights that synthesize complex conversations into actionable architectural blueprints.
             </p>
           </section>
 
           {/* Bento Grid - New Meeting Section */}
           <section className="grid grid-cols-1 md:grid-cols-12 gap-8 mb-16">
-            
+
             {/* Primary Action Card */}
             <div className="md:col-span-8 group relative overflow-hidden bg-primary rounded-xl p-8 transition-transform duration-300 hover:scale-[1.01]">
               <div className="absolute top-0 right-0 w-64 h-64 bg-primary-container/20 rounded-full -mr-20 -mt-20 blur-3xl"></div>
@@ -129,8 +181,8 @@ const Dashboard = ({ user, onUploadTrigger }) => {
                   </div>
                   <div>
                     <p className="text-3xl font-headline font-bold text-primary">
-                      {meetings.reduce((sum, m) => sum + (m.total_word_count || 0), 0) >= 1000 ? 
-                        `~${(meetings.reduce((sum, m) => sum + (m.total_word_count || 0), 0) / 1000).toFixed(1)}k` : 
+                      {meetings.reduce((sum, m) => sum + (m.total_word_count || 0), 0) >= 1000 ?
+                        `~${(meetings.reduce((sum, m) => sum + (m.total_word_count || 0), 0) / 1000).toFixed(1)}k` :
                         meetings.reduce((sum, m) => sum + (m.total_word_count || 0), 0)}
                     </p>
                     <p className="text-sm text-slate-500">Words Analyzed</p>
@@ -160,34 +212,77 @@ const Dashboard = ({ user, onUploadTrigger }) => {
             {/* Meeting Items Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {isLoading ? (
-                 <div className="col-span-full py-12 flex justify-center opacity-50">
-                    <span className="material-symbols-outlined animate-spin text-4xl text-primary">sync</span>
-                 </div>
+                <div className="col-span-full py-12 flex justify-center opacity-50">
+                  <span className="material-symbols-outlined animate-spin text-4xl text-primary">sync</span>
+                </div>
               ) : meetings.length === 0 ? (
-                 <div className="col-span-full py-12 text-center text-slate-400">
-                    No meetings found. Upload a transcript to get started!
-                 </div>
+                <div className="col-span-full py-12 text-center text-slate-400">
+                  No meetings found. Upload a transcript to get started!
+                </div>
               ) : (
-                meetings.map((meeting) => (
-                  <div key={meeting.meeting_id} onClick={() => handleMeetingClick(meeting.meeting_id)} className="cursor-pointer group bg-surface-container-lowest p-6 rounded-xl transition-all duration-300 hover:shadow-[0_20px_50px_rgba(0,72,141,0.08)] relative overflow-hidden border border-transparent hover:border-slate-100 flex flex-col h-full">
+                meetings.map((meeting, index) => (
+                  <div 
+                    key={meeting.meeting_id} 
+                    style={{ animationDelay: `${index * 80}ms` }}
+                    className="animate-in fade-in slide-in-from-bottom group bg-surface-container-lowest p-6 rounded-xl transition-all duration-300 hover:shadow-[0_20px_50px_rgba(0,72,141,0.08)] relative overflow-hidden border border-transparent hover:border-slate-100 flex flex-col h-full"
+                  >
                     <div className="flex justify-between items-start mb-6">
                       <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center">
                         <span className="material-symbols-outlined">description</span>
                       </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-1 bg-green-50 text-green-700 rounded-md">Processed</span>
-                    </div>
-                    <h4 className="text-lg font-headline font-bold text-slate-900 mb-2 group-hover:text-primary transition-colors">{meeting.heading}</h4>
-                    <div className="flex items-center gap-4 text-sm text-slate-400 mb-8 mt-auto">
-                      <div className="flex items-center gap-1">
-                        <span className="material-symbols-outlined text-sm">schedule</span>
-                        <span>{meeting.date}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-1 bg-green-50 text-green-700 rounded-md">Processed</span>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(meeting.meeting_id); }}
+                          className="w-8 h-8 flex items-center justify-center text-outline hover:text-error hover:bg-error/10 rounded-lg transition-all opacity-0 group-hover:opacity-100"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">delete</span>
+                        </button>
                       </div>
                     </div>
-                    <button className="text-primary font-bold text-sm tracking-widest uppercase flex items-center gap-2 transition-all hover:translate-x-1 mt-auto pt-4">
-                      View Intelligence <span className="material-symbols-outlined text-[18px]">chevron_right</span>
-                    </button>
+                    <div onClick={() => handleMeetingClick(meeting.meeting_id)} className="cursor-pointer flex-1 flex flex-col">
+                      <h4 className="text-lg font-headline font-bold text-slate-900 mb-2 group-hover:text-primary transition-colors">{meeting.heading}</h4>
+                      <div className="flex items-center gap-4 text-sm text-slate-400 mb-8 mt-auto">
+                        <div className="flex items-center gap-1">
+                          <span className="material-symbols-outlined text-sm">schedule</span>
+                          <span>{meeting.date}</span>
+                        </div>
+                      </div>
+                      <button className="text-primary font-bold text-sm tracking-widest uppercase flex items-center gap-2 transition-all hover:translate-x-1 mt-auto pt-4">
+                        View Intelligence <span className="material-symbols-outlined text-[18px]">chevron_right</span>
+                      </button>
+                    </div>
                   </div>
                 ))
+              )}
+
+              {/* Delete Confirmation Overlay */}
+              {deleteConfirmId && (
+                <div className="fixed inset-0 z-[100] bg-primary-container/20 backdrop-blur-sm flex items-center justify-center p-4">
+                  <div className="bg-surface-container-lowest w-full max-w-sm rounded-2xl shadow-[0_12px_40px_rgba(0,0,0,0.1)] p-8 text-center animate-in zoom-in duration-200">
+                    <div className="w-16 h-16 bg-error/10 text-error rounded-full flex items-center justify-center mx-auto mb-6">
+                      <span className="material-symbols-outlined text-3xl">delete_forever</span>
+                    </div>
+                    <h3 className="text-xl font-headline font-bold text-slate-900 mb-2">Delete Meeting?</h3>
+                    <p className="text-sm text-slate-500 mb-8 leading-relaxed">
+                      This action will permanently remove all intelligence data, transcripts, and archived files for this meeting.
+                    </p>
+                    <div className="flex flex-col gap-3">
+                      <button
+                        onClick={() => handleDeleteMeeting(deleteConfirmId)}
+                        className="w-full bg-error text-white py-3 rounded-xl font-headline font-bold text-sm tracking-widest uppercase hover:bg-error/90 transition-all shadow-md active:scale-95"
+                      >
+                        Delete Permanently
+                      </button>
+                      <button
+                        onClick={() => setDeleteConfirmId(null)}
+                        className="w-full bg-surface-container-high text-slate-600 py-3 rounded-xl font-headline font-bold text-sm tracking-widest uppercase hover:bg-slate-200 transition-all"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                </div>
               )}
 
               {/* Add New Meeting Ghost Card */}
@@ -204,7 +299,8 @@ const Dashboard = ({ user, onUploadTrigger }) => {
 
         </div>
       </main>
-      <style dangerouslySetInnerHTML={{__html: `
+      <style dangerouslySetInnerHTML={{
+        __html: `
         .aura-grid {
             background-image: 
                 linear-gradient(to right, rgba(0, 72, 141, 0.03) 1px, transparent 1px),

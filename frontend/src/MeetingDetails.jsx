@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { auth } from './firebase';
 import MeetingChatbot from './MeetingChatbot';
 
@@ -20,6 +20,48 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
   const [isFetchingTranscript, setIsFetchingTranscript] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
   const [activeSubTab, setActiveSubTab] = useState("actions");
+  const [showExportDropdown, setShowExportDropdown] = useState(false);
+  const mainCanvasRef = useRef(null);
+
+  // Scroll to top on tab change
+  useEffect(() => {
+    if (mainCanvasRef.current) {
+      mainCanvasRef.current.scrollTo(0, 0);
+    }
+  }, [activeTab]);
+
+  const handleExport = async (format) => {
+    try {
+      const userToken = await auth.currentUser?.getIdToken();
+      if (!userToken) return;
+
+      const response = await fetch(`http://localhost:8000/api/meeting/${meeting_id}/export?format=${format}`, {
+        headers: {
+          'Authorization': `Bearer ${userToken}`,
+        },
+      });
+
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const safeHeading = heading.replace(/[^a-z0-9]/gi, '_');
+        a.download = `${safeHeading}_Intelligence.${format}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+      } else {
+        alert('Could not generate export. Please try again.');
+      }
+    } catch (err) {
+      console.error('Export failed:', err);
+      alert('Connection error. Check your backend server.');
+    } finally {
+      setShowExportDropdown(false);
+    }
+  };
 
   // Deadline logic
   const getDeadlineBadge = (deadline) => {
@@ -219,7 +261,7 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
         </header>
 
         {/* Canvas Area */}
-        <main className="p-8 lg:px-12 flex flex-col pb-12 overflow-y-auto max-w-7xl mx-auto w-full flex-1 break-words relative">
+        <main ref={mainCanvasRef} className="p-8 lg:px-12 flex flex-col pb-12 overflow-y-auto max-w-7xl mx-auto w-full flex-1 break-words relative no-scrollbar">
 
           {/* Persistent Intelligence Header for ALL Hubs */}
           <div className={`animate-in fade-in duration-500 flex-shrink-0 mb-1`}>
@@ -321,6 +363,8 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
                   <h1 className="text-5xl md:text-6xl font-headline font-normal tracking-tight text-on-surface transition-all duration-300">
                     {activeTab === "decisions" ? (
                       <><span className="font-extrabold">Decision</span> & <span className="italic font-playfair font-extrabold">Action</span> Item Hub</>
+                    ) : activeTab === "sentiment" ? (
+                      <><span className="font-extrabold">Sentiment</span> & <span className="italic font-playfair font-extrabold">Behavioral</span> Analysis</>
                     ) : (
                       <><span className="font-extrabold">Meeting</span> & <span className="italic font-playfair font-extrabold">Context</span> Oracle</>
                     )}
@@ -332,7 +376,9 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
                   ? "Consolidated executive summary and archive of transcript intelligence."
                   : activeTab === "decisions"
                     ? "Automated AI synthesis of transcript data into structured strategic milestones."
-                    : "Deep-dive into transcript intelligence through citation-backed conversational logic."
+                    : activeTab === "sentiment"
+                      ? "Visualizing the emotional landscape and interpersonal dynamics of the conversation."
+                      : "Deep-dive into transcript intelligence through citation-backed conversational logic."
                 }
               </p>
             </div>
@@ -461,10 +507,35 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
                           {(overall_meeting_details?.actions?.length || 0) + (overall_meeting_details?.decisions?.length || 0)}
                         </p>
                       </div>
-                      <button className="flex items-center gap-3 bg-[#003265] text-white px-8 py-3 rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg hover:shadow-primary-container/20 transition-all active:scale-95 m3-elevation-2">
-                        <span className="material-symbols-outlined text-sm">download</span>
-                        <span>Export Hub</span>
-                      </button>
+                      <div className="relative">
+                        <button
+                          onClick={() => setShowExportDropdown(!showExportDropdown)}
+                          className="flex items-center gap-3 bg-[#003265] text-white px-8 py-3 rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg hover:shadow-primary-container/20 transition-all active:scale-95 m3-elevation-2"
+                        >
+                          <span className="material-symbols-outlined text-sm">download</span>
+                          <span>Export Hub</span>
+                          <span className="material-symbols-outlined text-sm">expand_more</span>
+                        </button>
+
+                        {showExportDropdown && (
+                          <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-2xl border border-outline-variant/10 py-2 z-50 animate-in fade-in zoom-in-95 duration-200">
+                            <button
+                              onClick={() => handleExport('pdf')}
+                              className="w-full text-left px-4 py-3 text-sm text-on-surface hover:bg-surface-container transition-colors flex items-center gap-3"
+                            >
+                              <span className="material-symbols-outlined text-error text-[20px]">picture_as_pdf</span>
+                              <span className="font-medium">Export as PDF</span>
+                            </button>
+                            <button
+                              onClick={() => handleExport('csv')}
+                              className="w-full text-left px-4 py-3 text-sm text-on-surface hover:bg-surface-container transition-colors flex items-center gap-3"
+                            >
+                              <span className="material-symbols-outlined text-green-600 text-[20px]">table_view</span>
+                              <span className="font-medium">Export as CSV</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
 
