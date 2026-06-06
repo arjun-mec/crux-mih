@@ -5,6 +5,7 @@ import { signOut, updateProfile } from "firebase/auth";
 const Dashboard = ({ user, onUploadTrigger, onMeetingSelect }) => {
   const [meetings, setMeetings] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     const fetchMeetings = async () => {
@@ -66,16 +67,32 @@ const Dashboard = ({ user, onUploadTrigger, onMeetingSelect }) => {
 
   return (
     <div className="bg-background font-body text-on-background selection:bg-primary-fixed selection:text-on-primary-fixed antialiased min-h-screen">
+      {/* Mobile Menu Overlay */}
+      {isMobileMenuOpen && (
+        <div 
+          className="fixed inset-0 bg-black/20 z-40 lg:hidden backdrop-blur-sm transition-opacity"
+          onClick={() => setIsMobileMenuOpen(false)}
+        />
+      )}
+
       {/* SideNavBar Component */}
-      <aside className="fixed left-0 top-0 h-full z-40 flex flex-col py-8 px-6 w-64 border-r-0 bg-slate-100 dark:bg-slate-900 transition-all duration-300">
-        <div className="mb-10 flex items-center gap-3 px-2">
-          <div className="w-10 h-10 bg-transparent rounded-xl flex items-center justify-center">
-            <img src="/logo.png" alt="Crux HQ Logo" className="w-full h-full object-contain drop-shadow-sm" />
+      <aside className={`fixed left-0 top-0 h-full z-50 flex flex-col py-8 px-6 w-64 border-r-0 bg-slate-100 dark:bg-slate-900 transition-transform duration-300 shadow-2xl lg:shadow-none ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
+        <div className="mb-10 flex items-center justify-between px-2">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-transparent rounded-xl flex items-center justify-center">
+              <img src="/logo.png" alt="Crux HQ Logo" className="w-full h-full object-contain drop-shadow-sm" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-[#00488D] dark:text-blue-400 font-headline leading-tight">Crux HQ</h1>
+              <p className="text-[10px] uppercase tracking-[0.2em] text-slate-500 font-bold">Workspace</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-[#00488D] dark:text-blue-400 font-headline leading-tight">Crux HQ</h1>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-slate-500 font-bold">Workspace</p>
-          </div>
+          <button 
+            className="lg:hidden text-slate-500 p-2 rounded-lg hover:bg-slate-200"
+            onClick={() => setIsMobileMenuOpen(false)}
+          >
+            <span className="material-symbols-outlined">close</span>
+          </button>
         </div>
         <nav className="flex-1 space-y-2 mt-4 px-2">
           <a href="#" className="flex items-center gap-4 px-4 py-3 bg-white text-primary rounded-xl font-bold text-sm shadow-sm relative overflow-hidden group">
@@ -93,10 +110,16 @@ const Dashboard = ({ user, onUploadTrigger, onMeetingSelect }) => {
       </aside>
 
       {/* TopAppBar Component */}
-      <header className="fixed top-0 right-0 left-0 flex justify-between items-center pl-72 pr-8 h-16 z-30 bg-slate-50/80 dark:bg-slate-950/80 backdrop-blur-md shadow-[0_12px_40px_rgba(0,72,141,0.06)]">
+      <header className="fixed top-0 right-0 left-0 flex justify-between items-center pl-4 lg:pl-72 pr-4 lg:pr-8 h-16 z-30 bg-slate-50/80 dark:bg-slate-950/80 backdrop-blur-md shadow-[0_12px_40px_rgba(0,72,141,0.06)]">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 font-headline">Main Workspace</span>
-          <span className="material-symbols-outlined text-slate-400 text-sm">chevron_right</span>
+          <button 
+            className="lg:hidden p-2 mr-1 text-slate-500 rounded-lg hover:bg-slate-200 transition-colors"
+            onClick={() => setIsMobileMenuOpen(true)}
+          >
+            <span className="material-symbols-outlined">menu</span>
+          </button>
+          <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 font-headline hidden sm:block">Main Workspace</span>
+          <span className="material-symbols-outlined text-slate-400 text-sm hidden sm:block">chevron_right</span>
           <span className="text-sm font-medium text-slate-500">Meetings</span>
         </div>
         <div className="flex items-center gap-6">
@@ -131,13 +154,13 @@ const Dashboard = ({ user, onUploadTrigger, onMeetingSelect }) => {
       </header>
 
       {/* Main Content */}
-      <main className="ml-64 pt-24 h-screen overflow-y-auto aura-grid pb-20 no-scrollbar">
-        <div className="max-w-7xl mx-auto px-8 lg:px-12">
+      <main className="ml-0 lg:ml-64 pt-20 lg:pt-24 h-screen overflow-y-auto aura-grid pb-20 no-scrollbar">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 mt-4 lg:mt-0">
 
           {/* Hero / Header Section */}
-          <section className="mb-12">
+          <section className="mb-8 lg:mb-12">
             <span className="font-headline font-medium text-primary text-sm tracking-widest uppercase mb-2 block">Crux HQ</span>
-            <h2 className="text-[3.5rem] font-headline font-extrabold text-on-background tracking-tight leading-[1.1] mb-4">
+            <h2 className="text-3xl md:text-[3.5rem] font-headline font-extrabold text-on-background tracking-tight leading-[1.1] mb-4">
               Welcome back, <span className="text-primary italic font-serif">{newName?.split(' ')[0] || 'Strategic'}</span>.
             </h2>
             <p className="text-body-lg text-secondary max-w-2xl leading-[1.6]">
@@ -242,13 +265,13 @@ const Dashboard = ({ user, onUploadTrigger, onMeetingSelect }) => {
                     </div>
                     <div onClick={() => handleMeetingClick(meeting.meeting_id)} className="cursor-pointer flex-1 flex flex-col">
                       <h4 className="text-lg font-headline font-bold text-slate-900 mb-2 group-hover:text-primary transition-colors">{meeting.heading}</h4>
-                      <div className="flex items-center gap-4 text-sm text-slate-400 mb-8 mt-auto">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm text-slate-400 mb-8 mt-auto">
                         <div className="flex items-center gap-1">
                           <span className="material-symbols-outlined text-sm">schedule</span>
                           <span>{meeting.date}</span>
                         </div>
                       </div>
-                      <button className="text-primary font-bold text-sm tracking-widest uppercase flex items-center gap-2 transition-all hover:translate-x-1 mt-auto pt-4">
+                      <button className="text-primary font-bold text-sm tracking-widest uppercase flex items-center gap-2 transition-all hover:translate-x-1 mt-auto pt-4 border-t border-slate-100">
                         View Intelligence <span className="material-symbols-outlined text-[18px]">chevron_right</span>
                       </button>
                     </div>

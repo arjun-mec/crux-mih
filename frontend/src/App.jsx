@@ -240,21 +240,21 @@ function App() {
           <>
             {!user && (
               <nav className="fixed top-0 w-full z-50 bg-surface/80 backdrop-blur-xl border-b border-outline-variant/30">
-                <div className="flex justify-between items-center px-8 lg:px-16 py-4 w-full max-w-[1440px] mx-auto">
-                  <div className="text-xl font-bold tracking-tight text-primary font-headline flex items-center gap-3">
-                    <img src="/logo.png" alt="Crux HQ" className="h-8 w-auto object-contain" />
-                    <span>Crux HQ</span>
+                <div className="flex justify-between items-center px-4 sm:px-8 lg:px-16 py-4 w-full max-w-[1440px] mx-auto">
+                  <div className="text-xl font-bold tracking-tight text-primary font-headline flex items-center gap-2 sm:gap-3">
+                    <img src="/logo.png" alt="Crux HQ" className="h-6 sm:h-8 w-auto object-contain" />
+                    <span className="hidden sm:inline-block">Crux HQ</span>
                   </div>
-                  <div className="flex items-center gap-10">
+                  <div className="flex items-center gap-4 sm:gap-10">
                     <button
                       onClick={() => setShowAuthModal(true)}
-                      className="text-secondary font-semibold hover:text-primary transition-colors duration-300 text-sm"
+                      className="text-secondary font-semibold hover:text-primary transition-colors duration-300 text-xs sm:text-sm"
                     >
                       Log In
                     </button>
                     <button
                       onClick={() => setShowAuthModal(true)}
-                      className="premium-gradient text-white px-8 py-3 rounded-full font-headline font-bold text-xs tracking-widest uppercase m3-elevation-2 active:scale-[0.98] transition-all"
+                      className="premium-gradient text-white px-4 sm:px-8 py-2 sm:py-3 rounded-full font-headline font-bold text-[10px] sm:text-xs tracking-widest uppercase m3-elevation-2 active:scale-[0.98] transition-all"
                     >
                       Get Started
                     </button>

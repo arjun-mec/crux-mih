@@ -21,6 +21,12 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
   const [activeTab, setActiveTab] = useState("overview");
   const [activeSubTab, setActiveSubTab] = useState("actions");
   const [showExportDropdown, setShowExportDropdown] = useState(false);
+  const [isAnalyzingSentiment, setIsAnalyzingSentiment] = useState(false);
+  const [sentimentData, setSentimentData] = useState(meetingData.sentiment_analysis || null);
+  const [activeSentimentTab, setActiveSentimentTab] = useState("overall");
+  const [activeDialogueIndex, setActiveDialogueIndex] = useState(0);
+  const [isDialoguePlaying, setIsDialoguePlaying] = useState(false);
+  const dialogueIntervalRef = useRef(null);
   const mainCanvasRef = useRef(null);
 
   // Scroll to top on tab change
@@ -126,6 +132,7 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
       setLocation(overall_meeting_details.location || "Unknown Location");
       setDate(overall_meeting_details.meeting_date || "Unknown Date");
       if (files_saved) setTranscriptNames(files_saved);
+      if (meetingData.sentiment_analysis) setSentimentData(meetingData.sentiment_analysis);
     }
   }, [isLoading, overall_meeting_details, files_saved]);
 
@@ -178,6 +185,172 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
   };
 
   const summary = overall_meeting_details?.overall_executive_summary || "No overall summary available.";
+
+  const handleRunSentimentAnalysis = async (force = false) => {
+    setIsAnalyzingSentiment(true);
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const res = await fetch(`http://localhost:8000/api/meeting/${meeting_id}/sentiment${force ? '?force=true' : ''}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSentimentData(data);
+      } else {
+        alert("Failed to analyze sentiment. Please try again.");
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Connection error.");
+    } finally {
+      setIsAnalyzingSentiment(false);
+    }
+  };
+
+  const SpeakerStat = ({ label, value, color }) => (
+    <div className="space-y-1.5">
+      <div className="flex justify-between items-center text-[9px] font-bold uppercase tracking-widest text-slate-400">
+        <span>{label}</span>
+        <span className="text-slate-600">{value}%</span>
+      </div>
+      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+        <div 
+          className={`h-full ${color} rounded-full transition-all duration-1000 ease-out`} 
+          style={{ width: `${value}%` }}
+        />
+      </div>
+    </div>
+  );
+
+  const SENTIMENT_CONFIG = {
+    Consensus: { color: "bg-emerald-100 text-emerald-700 border-emerald-200", icon: "check_circle", gradient: "#10b981" },
+    Excitement: { color: "bg-rose-100 text-rose-700 border-rose-200", icon: "celebration", gradient: "#f43f5e" },
+    Conflict: { color: "bg-orange-100 text-orange-700 border-orange-200", icon: "flash_on", gradient: "#f97316" },
+    Frustration: { color: "bg-red-100 text-red-700 border-red-200", icon: "sentiment_dissatisfied", gradient: "#ef4444" },
+    Hesitation: { color: "bg-amber-100 text-amber-700 border-amber-200", icon: "help_outline", gradient: "#f59e0b" },
+    Informational: { color: "bg-blue-100 text-blue-700 border-blue-200", icon: "info", gradient: "#3b82f6" },
+    Directing: { color: "bg-indigo-100 text-indigo-700 border-indigo-200", icon: "arrow_forward", gradient: "#6366f1" },
+  };
+
+  const getActiveSentimentColor = (score) => {
+    if (score >= 50) return "#10b981";
+    if (score >= 20) return "#34d399";
+    if (score >= 0) return "#6ee7b7";
+    if (score >= -20) return "#fbbf24";
+    if (score >= -50) return "#f97316";
+    return "#ef4444";
+  };
+
+  // Spider chart component using pure SVG
+  const SpiderChart = ({ speakers }) => {
+    if (!speakers || speakers.length === 0) return null;
+    const axes = ['alignment', 'pushback', 'enthusiasm', 'frustration', 'action_focus'];
+    const axisLabels = ['Alignment', 'Pushback', 'Enthusiasm', 'Frustration', 'Action Focus'];
+    const speakerColors = ['#003265', '#f43f5e', '#10b981', '#f59e0b', '#6366f1', '#06b6d4', '#8b5cf6'];
+    const cx = 150, cy = 150, maxR = 110;
+
+    const angleSlice = (2 * Math.PI) / axes.length;
+
+    const getPoint = (axisIndex, value) => {
+      const angle = angleSlice * axisIndex - Math.PI / 2;
+      const r = (value / 100) * maxR;
+      return { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) };
+    };
+
+    const gridLevels = [20, 40, 60, 80, 100];
+
+    return (
+      <svg viewBox="0 0 300 300" className="w-full max-w-[320px] mx-auto">
+        {/* Background grid */}
+        {gridLevels.map((level) => (
+          <polygon
+            key={level}
+            points={axes.map((_, i) => {
+              const p = getPoint(i, level);
+              return `${p.x},${p.y}`;
+            }).join(' ')}
+            fill="none"
+            stroke="#e2e8f0"
+            strokeWidth="0.5"
+          />
+        ))}
+        {/* Axis lines */}
+        {axes.map((_, i) => {
+          const p = getPoint(i, 100);
+          return <line key={i} x1={cx} y1={cy} x2={p.x} y2={p.y} stroke="#e2e8f0" strokeWidth="0.5" />;
+        })}
+        {/* Axis labels */}
+        {axisLabels.map((label, i) => {
+          const p = getPoint(i, 125);
+          return (
+            <text key={i} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fontSize="8" fontWeight="700" fill="#94a3b8" letterSpacing="0.05em">
+              {label.toUpperCase()}
+            </text>
+          );
+        })}
+        {/* Speaker polygons */}
+        {speakers.map((speaker, si) => {
+          const points = axes.map((axis, i) => {
+            const p = getPoint(i, speaker[axis] || 0);
+            return `${p.x},${p.y}`;
+          }).join(' ');
+          return (
+            <g key={si}>
+              <polygon
+                points={points}
+                fill={speakerColors[si % speakerColors.length]}
+                fillOpacity="0.12"
+                stroke={speakerColors[si % speakerColors.length]}
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+              {axes.map((axis, i) => {
+                const p = getPoint(i, speaker[axis] || 0);
+                return <circle key={i} cx={p.x} cy={p.y} r="3" fill={speakerColors[si % speakerColors.length]} />;
+              })}
+            </g>
+          );
+        })}
+      </svg>
+    );
+  };
+
+  // Dialogue playback
+  const startDialoguePlayback = (dialogues) => {
+    if (dialogueIntervalRef.current) clearInterval(dialogueIntervalRef.current);
+    setIsDialoguePlaying(true);
+    dialogueIntervalRef.current = setInterval(() => {
+      setActiveDialogueIndex(prev => {
+        if (prev >= dialogues.length - 1) {
+          clearInterval(dialogueIntervalRef.current);
+          setIsDialoguePlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, 2500);
+  };
+
+  const stopDialoguePlayback = () => {
+    if (dialogueIntervalRef.current) clearInterval(dialogueIntervalRef.current);
+    setIsDialoguePlaying(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (dialogueIntervalRef.current) clearInterval(dialogueIntervalRef.current);
+    };
+  }, []);
+
+  // Reset dialogue index when switching sentiment tabs
+  useEffect(() => {
+    setActiveDialogueIndex(0);
+    stopDialoguePlayback();
+  }, [activeSentimentTab]);
+
 
   return (
     <div className="font-body text-on-surface bg-surface min-h-screen flex flex-col relative" style={{ backgroundImage: 'radial-gradient(#c2c6d2 0.3px, transparent 0.3px)', backgroundSize: '32px 32px' }}>
@@ -234,34 +407,34 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
       </aside>
 
       {/* Main Content Wrapper */}
-      <div className="flex-1 flex flex-col h-screen pl-20 lg:pl-64 w-full max-w-full box-border overflow-hidden">
+      <div ref={mainCanvasRef} className="flex-1 flex flex-col h-screen pl-20 lg:pl-64 w-full max-w-full box-border overflow-y-auto no-scrollbar">
         {/* TopNavBar Execution */}
-        <header className="sticky top-0 w-full z-30 flex justify-between items-center px-8 h-16 bg-white/80 backdrop-blur-md border-b border-outline-variant/10 font-headline text-sm shrink-0">
-          <div className="flex items-center gap-6">
+        <header className="sticky top-0 w-full z-30 flex justify-between items-center px-4 lg:px-8 h-16 bg-white/80 backdrop-blur-md border-b border-outline-variant/10 font-headline text-sm shrink-0">
+          <div className="flex items-center gap-3 lg:gap-6">
             <button onClick={onBack} className="flex items-center gap-2 text-outline hover:text-primary transition-colors group">
               <span className="material-symbols-outlined text-lg">arrow_back</span>
-              <span className="font-medium">Back to Meetings</span>
+              <span className="font-medium hidden sm:block">Back to Meetings</span>
             </button>
             <div className="h-4 w-[1px] bg-outline-variant/30"></div>
-            <div className="flex items-center gap-2 max-w-xs md:max-w-md truncate">
-              <h2 className="text-sm font-bold text-primary truncate">Workspace / {heading}</h2>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 max-w-[120px] sm:max-w-xs md:max-w-md truncate">
+              <h2 className="text-xs sm:text-sm font-bold text-primary truncate">Workspace / {heading}</h2>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <button className="p-2 text-outline hover:bg-surface-container rounded-lg transition-colors">
+          <div className="flex items-center gap-1 sm:gap-3">
+            <button className="hidden sm:block p-2 text-outline hover:bg-surface-container rounded-lg transition-colors">
               <span className="material-symbols-outlined">share</span>
             </button>
-            <button className="p-2 text-outline hover:bg-surface-container rounded-lg transition-colors">
+            <button className="hidden sm:block p-2 text-outline hover:bg-surface-container rounded-lg transition-colors">
               <span className="material-symbols-outlined">more_vert</span>
             </button>
-            <button className="bg-primary text-white px-5 py-2 rounded-lg text-xs font-bold tracking-wide shadow-sm hover:shadow-md hover:bg-primary/90 transition-all ml-2">
-              Export Report
+            <button className="bg-primary text-white px-3 sm:px-5 py-2 rounded-lg text-[10px] sm:text-xs font-bold tracking-wide shadow-sm hover:shadow-md hover:bg-primary/90 transition-all sm:ml-2 whitespace-nowrap">
+              Export
             </button>
           </div>
         </header>
 
         {/* Canvas Area */}
-        <main ref={mainCanvasRef} className="p-8 lg:px-12 flex flex-col pb-12 overflow-y-auto max-w-7xl mx-auto w-full flex-1 break-words relative no-scrollbar">
+        <main className="p-4 sm:p-8 lg:px-12 flex flex-col pb-12 max-w-7xl mx-auto w-full flex-1 min-h-[calc(100vh-4rem)] break-words relative overflow-x-hidden">
 
           {/* Persistent Intelligence Header for ALL Hubs */}
           <div className={`animate-in fade-in duration-500 flex-shrink-0 mb-1`}>
@@ -292,11 +465,11 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
                         className="text-4xl md:text-5xl font-headline font-extrabold tracking-tight text-on-surface bg-transparent border-b-2 border-primary focus:outline-none w-full py-1"
                       />
                     ) : (
-                      <div className="flex items-center gap-3 group cursor-pointer" onClick={() => setIsEditingHeading(true)}>
-                        <h1 className="text-4xl md:text-5xl font-headline font-extrabold tracking-tight text-on-surface">
+                      <div className="flex items-center justify-between sm:justify-start gap-3 group cursor-pointer w-full" onClick={() => setIsEditingHeading(true)}>
+                        <h1 className="text-3xl sm:text-4xl md:text-5xl font-headline font-extrabold tracking-tight text-on-surface break-words max-w-[85%]">
                           {heading}
                         </h1>
-                        <span className="material-symbols-outlined text-outline opacity-0 group-hover:opacity-100 transition-opacity">edit</span>
+                        <span className="material-symbols-outlined text-outline opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">edit</span>
                       </div>
                     )}
                     <div className="flex items-center gap-4 text-sm font-medium mt-1">
@@ -373,12 +546,12 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
               </div>
               <p className="max-w-xs text-[13px] text-slate-500 leading-relaxed font-body transition-opacity duration-300">
                 {activeTab === "overview"
-                  ? "Consolidated executive summary and archive of transcript intelligence."
+                  ? "All your meetings, neatly summarized and easy to find."
                   : activeTab === "decisions"
-                    ? "Automated AI synthesis of transcript data into structured strategic milestones."
+                    ? "Never miss a deadline. Track every decision and action item."
                     : activeTab === "sentiment"
-                      ? "Visualizing the emotional landscape and interpersonal dynamics of the conversation."
-                      : "Deep-dive into transcript intelligence through citation-backed conversational logic."
+                      ? "Get a quick read on the mood and tone of the conversation"
+                      : "Chat directly with your transcripts to find specific answers fast."
                 }
               </p>
             </div>
@@ -500,7 +673,7 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
                       <h3 className="text-2xl font-headline font-bold text-primary">Meeting Extraction</h3>
                       <p className="text-sm text-slate-400 font-body uppercase tracking-[0.1em] font-semibold">Processed from {transcriptNames.length} Transcripts</p>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-8">
                       <div className="text-right hidden md:block">
                         <p className="text-[10px] uppercase font-bold tracking-widest text-slate-400 mb-1">Total Items</p>
                         <p className="text-xl font-headline font-extrabold text-primary">
@@ -513,7 +686,7 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
                           className="flex items-center gap-3 bg-[#003265] text-white px-8 py-3 rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg hover:shadow-primary-container/20 transition-all active:scale-95 m3-elevation-2"
                         >
                           <span className="material-symbols-outlined text-sm">download</span>
-                          <span>Export Hub</span>
+                          <span>Export</span>
                           <span className="material-symbols-outlined text-sm">expand_more</span>
                         </button>
 
@@ -683,17 +856,494 @@ const MeetingDetails = ({ meetingData, onBack, onNewMeeting }) => {
             )}
 
             {activeTab === "sentiment" && (
-              <div className="h-[600px] flex flex-col items-center justify-center bg-white rounded-2xl border border-outline-variant/10 shadow-sm text-center p-8 animate-in fade-in zoom-in duration-500">
-                <div className="w-20 h-20 bg-rose-50 rounded-2xl flex items-center justify-center text-rose-50 mb-6 border border-rose-100">
-                  <span className="material-symbols-outlined text-4xl text-rose-500">bar_chart</span>
-                </div>
-                <h3 className="text-2xl font-headline font-bold text-on-surface mb-2">Sentiment Intelligence</h3>
-                <p className="text-on-surface-variant max-w-md mb-8">
-                  Visualize the emotional arc of the meeting. Understand team alignment, pinpoint tension, and measure overall engagement levels across transcripts.
-                </p>
-                <button className="bg-rose-500 text-white px-8 py-3 rounded-xl font-bold text-sm tracking-widest uppercase hover:bg-rose-600 transition-all opacity-50 cursor-not-allowed">
-                  Coming Soon
-                </button>
+              <div className="flex-1 flex flex-col h-full animate-in fade-in duration-500 overflow-y-auto no-scrollbar">
+                {isAnalyzingSentiment ? (
+                  <div className="flex-1 flex flex-col items-center justify-center py-24 bg-white/50 backdrop-blur-sm rounded-2xl border border-outline-variant/10 shadow-sm text-center">
+                    <div className="relative mb-10">
+                      <div className="w-24 h-24 border-4 border-rose-100 rounded-full"></div>
+                      <div className="w-24 h-24 border-4 border-rose-500 border-t-transparent rounded-full animate-spin absolute top-0 left-0"></div>
+                      <span className="material-symbols-outlined text-rose-500 text-3xl absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">psychology</span>
+                    </div>
+                    <h3 className="text-2xl font-headline font-bold text-primary mb-2">Neural Sentiment Synthesis</h3>
+                    <p className="text-slate-500 text-sm max-w-sm font-medium tracking-wide">
+                      Analyzing emotional arcs, speaker dynamics, and interpersonal friction...
+                    </p>
+                  </div>
+                ) : sentimentData ? (() => {
+                  const currentTranscript = activeSentimentTab !== "overall"
+                    ? sentimentData.transcripts.find(t => t.filename === activeSentimentTab)
+                    : null;
+                  const dialogues = currentTranscript?.dialogues || [];
+                  const currentDialogue = dialogues[activeDialogueIndex];
+                  const sentConfig = currentDialogue ? (SENTIMENT_CONFIG[currentDialogue.sentiment] || SENTIMENT_CONFIG.Informational) : null;
+
+                  return (
+                    <div className="space-y-6 pb-12">
+                      {/* Transcript Tab Bar */}
+                      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 border-b border-outline-variant/10">
+                        <button
+                          onClick={() => setActiveSentimentTab("overall")}
+                          className={`flex items-center gap-2 px-5 py-3 rounded-t-xl text-[11px] font-extrabold uppercase tracking-[0.15em] transition-all whitespace-nowrap border-b-2 ${
+                            activeSentimentTab === "overall"
+                              ? "border-primary text-primary bg-white shadow-sm"
+                              : "border-transparent text-slate-400 hover:text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          <span className="material-symbols-outlined text-base" style={activeSentimentTab === "overall" ? { fontVariationSettings: "'FILL' 1" } : {}}>monitoring</span>
+                          Overall
+                        </button>
+                        {sentimentData.transcripts.map((t) => (
+                          <button
+                            key={t.filename}
+                            onClick={() => setActiveSentimentTab(t.filename)}
+                            className={`flex items-center gap-2 px-5 py-3 rounded-t-xl text-[11px] font-extrabold uppercase tracking-[0.15em] transition-all whitespace-nowrap border-b-2 ${
+                              activeSentimentTab === t.filename
+                                ? "border-primary text-primary bg-white shadow-sm"
+                                : "border-transparent text-slate-400 hover:text-slate-600 hover:bg-slate-50"
+                            }`}
+                          >
+                            <span className="material-symbols-outlined text-base" style={activeSentimentTab === t.filename ? { fontVariationSettings: "'FILL' 1" } : {}}>description</span>
+                            {t.filename}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* === OVERALL TAB === */}
+                      {activeSentimentTab === "overall" && (
+                        <div className="space-y-10 animate-in fade-in duration-300">
+                          {/* Overall Vibe Section */}
+                          <div>
+                            <h3 className="text-2xl font-headline font-normal text-on-surface mb-6">
+                              Overall <span className="italic font-playfair font-bold">Vibe</span>
+                            </h3>
+                            <div className="bg-white rounded-2xl border border-outline-variant/10 shadow-sm overflow-hidden">
+                              <div className="grid grid-cols-1 md:grid-cols-12">
+                                {/* Vibe Score Gauge */}
+                                <div className="md:col-span-5 p-10 flex flex-col items-center justify-center border-r border-outline-variant/10">
+                                  <div className="relative mb-6">
+                                    <svg className="w-44 h-44 transform -rotate-90">
+                                      <circle cx="88" cy="88" r="76" stroke="#e2e8f0" strokeWidth="10" fill="transparent" />
+                                      <circle
+                                        cx="88" cy="88" r="76"
+                                        stroke="#003265"
+                                        strokeWidth="10"
+                                        fill="transparent"
+                                        strokeLinecap="round"
+                                        strokeDasharray={477.5}
+                                        strokeDashoffset={477.5 - (477.5 * sentimentData.overall.vibe_score) / 100}
+                                        className="transition-all duration-1000 ease-out"
+                                      />
+                                    </svg>
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                                      <span className="text-5xl font-headline font-black text-[#003265] leading-none">{sentimentData.overall.vibe_score}%</span>
+                                      <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 mt-1">Vibe Score</span>
+                                    </div>
+                                  </div>
+                                  <p className="text-sm text-slate-500 text-center max-w-[220px] leading-relaxed font-medium">
+                                    {sentimentData.overall.tagline}
+                                  </p>
+                                </div>
+
+                                {/* What Went Well + Areas for Consideration */}
+                                <div className="md:col-span-7 p-10 space-y-8">
+                                  <div>
+                                    <div className="flex items-center gap-2 mb-4">
+                                      <span className="material-symbols-outlined text-emerald-600 text-xl">check_circle</span>
+                                      <h4 className="text-lg font-headline font-bold text-on-surface">What Went Well</h4>
+                                    </div>
+                                    <div className="space-y-3 pl-1">
+                                      {sentimentData.overall.went_well.split('.').filter(s => s.trim()).map((point, i) => (
+                                        <div key={i} className="flex items-start gap-3">
+                                          <div className="w-2 h-2 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                                          <p className="text-sm text-slate-600 leading-relaxed">{point.trim()}.</p>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+
+                                  <div className="border-t border-outline-variant/10 pt-6">
+                                    <div className="flex items-center gap-2 mb-4">
+                                      <span className="material-symbols-outlined text-amber-500 text-xl">warning</span>
+                                      <h4 className="text-lg font-headline font-bold text-on-surface">Areas for Consideration</h4>
+                                    </div>
+                                    <div className="space-y-3 pl-1">
+                                      {sentimentData.overall.improvements.split('.').filter(s => s.trim()).map((point, i) => (
+                                        <div key={i} className="flex items-start gap-3">
+                                          <div className="w-2 h-2 rounded-full bg-amber-500 mt-1.5 shrink-0" />
+                                          <p className="text-sm text-slate-600 leading-relaxed">{point.trim()}.</p>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Emotional Progression */}
+                          <div>
+                            <h3 className="text-2xl font-headline font-normal text-on-surface mb-6">
+                              Emotional <span className="italic font-playfair font-bold">Progression</span>
+                            </h3>
+                            <div className="space-y-5">
+                              {sentimentData.transcripts.map((t, ti) => {
+                                const dlgs = t.dialogues || [];
+                                const total = dlgs.length;
+                                // Build gradient stops from active scores
+                                const gradientId = `ep-gradient-${ti}`;
+                                const stops = dlgs.map((d, di) => ({
+                                  offset: total > 1 ? (di / (total - 1)) * 100 : 50,
+                                  color: getActiveSentimentColor(d.active_score)
+                                }));
+
+                                return (
+                                  <div key={t.filename} className="bg-white rounded-2xl border border-outline-variant/10 shadow-sm p-6">
+                                    <div className="flex justify-between items-center mb-4">
+                                      <div className="flex items-center gap-3">
+                                        <div className="w-8 h-8 rounded-lg bg-primary/5 flex items-center justify-center">
+                                          <span className="material-symbols-outlined text-primary text-sm">description</span>
+                                        </div>
+                                        <span className="text-sm font-bold text-on-surface">{t.filename}</span>
+                                      </div>
+                                      <div className="flex items-center gap-3">
+                                        <span className="text-xs text-slate-400 font-medium">{total} dialogues</span>
+                                        <span className="px-3 py-1 bg-slate-50 rounded-full text-[10px] font-bold text-slate-500 border border-slate-200/50">{t.vibe_score}% vibe</span>
+                                      </div>
+                                    </div>
+                                    <div className="h-3 w-full rounded-full overflow-hidden bg-slate-100">
+                                      <svg width="100%" height="12">
+                                        <defs>
+                                          <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
+                                            {stops.map((s, si) => (
+                                              <stop key={si} offset={`${s.offset}%`} stopColor={s.color} />
+                                            ))}
+                                          </linearGradient>
+                                        </defs>
+                                        <rect width="100%" height="12" rx="6" fill={`url(#${gradientId})`} />
+                                      </svg>
+                                    </div>
+                                    <div className="flex justify-between mt-2 text-[9px] font-bold text-slate-400 uppercase tracking-widest">
+                                      <span>Start</span>
+                                      <span>End</span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Spider Chart - Interpersonal Dynamics */}
+                          <div>
+                            <h3 className="text-2xl font-headline font-normal text-on-surface mb-6">
+                              Interpersonal <span className="italic font-playfair font-bold">Dynamics</span>
+                            </h3>
+                            <div className="bg-white rounded-2xl border border-outline-variant/10 shadow-sm overflow-hidden">
+                              <div className="grid grid-cols-1 md:grid-cols-12">
+                                <div className="md:col-span-5 p-8 flex flex-col items-center justify-center border-r border-outline-variant/10">
+                                  <SpiderChart speakers={sentimentData.overall.speaker_profiles} />
+                                  {/* Legend */}
+                                  <div className="flex flex-wrap justify-center gap-4 mt-6">
+                                    {sentimentData.overall.speaker_profiles.map((sp, si) => {
+                                      const colors = ['#003265', '#f43f5e', '#10b981', '#f59e0b', '#6366f1', '#06b6d4', '#8b5cf6'];
+                                      return (
+                                        <div key={si} className="flex items-center gap-2">
+                                          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: colors[si % colors.length] }} />
+                                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{sp.speaker}</span>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                                <div className="md:col-span-7 p-8">
+                                  <h4 className="text-sm font-bold text-primary uppercase tracking-widest mb-6">Speaker Profiles</h4>
+                                  <div className="space-y-6">
+                                    {sentimentData.overall.speaker_profiles.map((speaker, idx) => (
+                                      <div key={idx} className="space-y-4 pb-6 border-b border-outline-variant/5 last:border-0 last:pb-0">
+                                        <div className="flex items-center gap-3">
+                                          <div className="w-9 h-9 rounded-lg bg-primary/5 flex items-center justify-center text-xs font-extrabold text-primary border border-primary/10">
+                                            {speaker.speaker.split(' ').map(n => n[0]).join('').toUpperCase()}
+                                          </div>
+                                          <span className="text-sm font-bold text-on-surface">{speaker.speaker}</span>
+                                        </div>
+                                        <div className="space-y-3">
+                                          <SpeakerStat label="Alignment" value={speaker.alignment} color="bg-emerald-500" />
+                                          <SpeakerStat label="Pushback" value={speaker.pushback} color="bg-amber-500" />
+                                          <SpeakerStat label="Enthusiasm" value={speaker.enthusiasm} color="bg-rose-500" />
+                                          <SpeakerStat label="Frustration" value={speaker.frustration} color="bg-slate-700" />
+                                          <SpeakerStat label="Action Focus" value={speaker.action_focus} color="bg-blue-600" />
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Recalculate */}
+                          <div className="pt-4 flex justify-center">
+                            <button
+                              onClick={() => handleRunSentimentAnalysis(true)}
+                              className="text-[11px] font-bold text-slate-400 hover:text-primary uppercase tracking-[0.2em] transition-all flex items-center gap-2 group"
+                            >
+                              <span className="material-symbols-outlined text-sm group-hover:rotate-180 transition-transform duration-500">sync</span>
+                              Recalculate Intelligence
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* === PER-TRANSCRIPT TAB === */}
+                      {activeSentimentTab !== "overall" && currentTranscript && (
+                        <div className="space-y-8 animate-in fade-in duration-300">
+                          {/* Dialogue Viewer Card */}
+                          <div className="bg-white rounded-2xl border border-outline-variant/10 shadow-sm overflow-hidden">
+                            {dialogues.length > 0 && currentDialogue ? (
+                              <>
+                                {/* Dialogue Header */}
+                                <div className="px-8 pt-8 pb-4">
+                                  <div className="flex justify-center mb-6">
+                                    <span className="px-4 py-1.5 bg-primary/5 border border-primary/10 rounded-full text-[10px] font-extrabold text-primary uppercase tracking-[0.2em]">
+                                      Dialogue #{activeDialogueIndex + 1}
+                                    </span>
+                                  </div>
+
+                                  {/* Speaker Info */}
+                                  <div className="text-center space-y-4 mb-6">
+                                    <h4 className="text-xl font-headline font-bold text-on-surface">{currentDialogue.speaker}</h4>
+                                    <div className="flex justify-center gap-3">
+                                      <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border ${sentConfig.color}`}>
+                                        <span className="material-symbols-outlined text-[10px] mr-1 align-middle" style={{ fontVariationSettings: "'FILL' 1" }}>{sentConfig.icon}</span>
+                                        {currentDialogue.sentiment}
+                                      </span>
+                                      {currentDialogue.active_score > 20 && (
+                                        <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold uppercase tracking-widest">High Energy</span>
+                                      )}
+                                      {currentDialogue.active_score < -20 && (
+                                        <span className="px-3 py-1 rounded-full bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold uppercase tracking-widest">High Urgency</span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Dialogue Quote */}
+                                  <div className="max-w-2xl mx-auto text-center px-4">
+                                    <p className="text-xl md:text-2xl font-playfair italic text-on-surface leading-relaxed">
+                                      &ldquo;{currentDialogue.text.length > 250 ? currentDialogue.text.substring(0, 250) + '...' : currentDialogue.text}&rdquo;
+                                    </p>
+                                  </div>
+                                </div>
+
+                                {/* Active Sentiment Bar + Controls */}
+                                <div className="px-8 py-6 border-t border-outline-variant/5">
+                                  {/* Playback Controls & Info Row */}
+                                  <div className="relative flex items-center justify-center mb-5">
+                                    <div className="absolute left-0 flex items-center gap-2 flex-shrink-0">
+                                      <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Active Sentiment</span>
+                                      <span className="text-sm font-bold" style={{ color: getActiveSentimentColor(currentDialogue.active_score) }}>
+                                        {currentDialogue.active_score > 0 ? '+' : ''}{currentDialogue.active_score}% {currentDialogue.active_score >= 0 ? 'Positive' : 'Negative'}
+                                      </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-5">
+                                      <button
+                                        onClick={() => setActiveDialogueIndex(Math.max(0, activeDialogueIndex - 1))}
+                                        disabled={activeDialogueIndex === 0}
+                                        className="p-1 text-slate-400 hover:text-primary disabled:opacity-30 transition-colors"
+                                      >
+                                        <span className="material-symbols-outlined text-xl">skip_previous</span>
+                                      </button>
+                                      <button
+                                        onClick={() => isDialoguePlaying ? stopDialoguePlayback() : startDialoguePlayback(dialogues)}
+                                        className="w-12 h-12 bg-[#003265] text-white rounded-full flex items-center justify-center hover:bg-primary/90 transition-all shadow-md active:scale-95"
+                                      >
+                                        <span className="material-symbols-outlined text-xl">{isDialoguePlaying ? 'pause' : 'play_arrow'}</span>
+                                      </button>
+                                      <button
+                                        onClick={() => setActiveDialogueIndex(Math.min(dialogues.length - 1, activeDialogueIndex + 1))}
+                                        disabled={activeDialogueIndex >= dialogues.length - 1}
+                                        className="p-1 text-slate-400 hover:text-primary disabled:opacity-30 transition-colors"
+                                      >
+                                        <span className="material-symbols-outlined text-xl">skip_next</span>
+                                      </button>
+                                    </div>
+
+                                    <div className="absolute right-0 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                      Midpoint: {activeDialogueIndex + 1}/{dialogues.length}
+                                    </div>
+                                  </div>
+
+                                  {/* Gradient Timeline Bar */}
+                                  <div 
+                                    className="relative h-4 w-full cursor-pointer group flex items-center"
+                                    onPointerDown={(e) => {
+                                      if (dialogues.length <= 1) return;
+                                      if (isDialoguePlaying) stopDialoguePlayback();
+                                      e.currentTarget.setPointerCapture(e.pointerId);
+                                      const updateIdx = (ev) => {
+                                        const rect = ev.currentTarget.getBoundingClientRect();
+                                        const x = Math.max(0, Math.min(ev.clientX - rect.left, rect.width));
+                                        const percentage = x / rect.width;
+                                        const newIndex = Math.round(percentage * (dialogues.length - 1));
+                                        setActiveDialogueIndex(prev => newIndex !== prev ? newIndex : prev);
+                                      };
+                                      updateIdx(e);
+                                      e.currentTarget.onpointermove = updateIdx;
+                                    }}
+                                    onPointerUp={(e) => {
+                                      e.currentTarget.releasePointerCapture(e.pointerId);
+                                      e.currentTarget.onpointermove = null;
+                                    }}
+                                    onPointerCancel={(e) => {
+                                      e.currentTarget.releasePointerCapture(e.pointerId);
+                                      e.currentTarget.onpointermove = null;
+                                    }}
+                                  >
+                                    <div className="absolute left-0 right-0 h-3 rounded-full overflow-hidden bg-slate-100 pointer-events-none">
+                                      <svg width="100%" height="12">
+                                        <defs>
+                                          <linearGradient id="dialogue-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                            {dialogues.map((d, di) => (
+                                              <stop key={di} offset={`${dialogues.length > 1 ? (di / (dialogues.length - 1)) * 100 : 50}%`} stopColor={getActiveSentimentColor(d.active_score)} />
+                                            ))}
+                                          </linearGradient>
+                                        </defs>
+                                        <rect width="100%" height="12" rx="6" fill="url(#dialogue-gradient)" />
+                                      </svg>
+                                    </div>
+                                    {/* Position indicator */}
+                                    <div
+                                      className="absolute pointer-events-none w-4 h-4 bg-white border-2 border-[#003265] rounded-full shadow-md group-hover:scale-125 transition-transform duration-100"
+                                      style={{ left: `calc(${dialogues.length > 1 ? (activeDialogueIndex / (dialogues.length - 1)) * 100 : 50}% - 8px)` }}
+                                    />
+                                  </div>
+                                  <div className="flex justify-between mt-2 text-[9px] font-bold text-slate-400 uppercase tracking-widest">
+                                    <span>Start</span>
+                                    <span>End</span>
+                                  </div>
+                                </div>
+                              </>
+                            ) : (
+                              <div className="py-16 text-center text-slate-400">
+                                <span className="material-symbols-outlined text-4xl mb-3 block">forum</span>
+                                <p className="text-sm font-bold uppercase tracking-widest">No Dialogues Extracted</p>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Session Analysis Card */}
+                          <div className="bg-white rounded-2xl border border-outline-variant/10 shadow-sm overflow-hidden">
+                            <div className="grid grid-cols-1 md:grid-cols-12">
+                              {/* Transcript Vibe Score */}
+                              <div className="md:col-span-4 p-8 flex flex-col items-center justify-center border-r border-outline-variant/10">
+                                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] mb-6">Overall Vibe Score</h4>
+                                <div className="relative mb-4">
+                                  <svg className="w-32 h-32 transform -rotate-90">
+                                    <circle cx="64" cy="64" r="54" stroke="#e2e8f0" strokeWidth="8" fill="transparent" />
+                                    <circle
+                                      cx="64" cy="64" r="54"
+                                      stroke="#10b981"
+                                      strokeWidth="8"
+                                      fill="transparent"
+                                      strokeLinecap="round"
+                                      strokeDasharray={339.3}
+                                      strokeDashoffset={339.3 - (339.3 * currentTranscript.vibe_score) / 100}
+                                      className="transition-all duration-1000 ease-out"
+                                    />
+                                  </svg>
+                                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                                    <span className="text-3xl font-headline font-black text-[#003265]">{currentTranscript.vibe_score}%</span>
+                                  </div>
+                                </div>
+                                <p className="text-xs text-slate-500 text-center font-medium">{currentTranscript.tagline}</p>
+                              </div>
+
+                              {/* Session Analysis Detail */}
+                              <div className="md:col-span-8 p-8">
+                                <div className="flex items-center gap-2 mb-6">
+                                  <span className="material-symbols-outlined text-primary text-lg">analytics</span>
+                                  <h4 className="text-lg font-headline font-bold text-on-surface">Session Analysis</h4>
+                                </div>
+                                <div className="space-y-6">
+                                  <div>
+                                    <div className="flex items-center gap-2 mb-3">
+                                      <span className="material-symbols-outlined text-emerald-600 text-base">check_circle</span>
+                                      <span className="text-sm font-bold text-on-surface">What Went Well</span>
+                                    </div>
+                                    <div className="space-y-2 pl-1">
+                                      {currentTranscript.went_well.split('.').filter(s => s.trim()).map((point, i) => (
+                                        <div key={i} className="flex items-start gap-3">
+                                          <div className="w-2 h-2 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                                          <p className="text-sm text-slate-600 leading-relaxed">{point.trim()}.</p>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                  <div className="border-t border-outline-variant/10 pt-4">
+                                    <div className="flex items-center gap-2 mb-3">
+                                      <span className="material-symbols-outlined text-amber-500 text-base">error_outline</span>
+                                      <span className="text-sm font-bold text-on-surface">Areas for Improvement</span>
+                                    </div>
+                                    <div className="space-y-2 pl-1">
+                                      {currentTranscript.improvements.split('.').filter(s => s.trim()).map((point, i) => (
+                                        <div key={i} className="flex items-start gap-3">
+                                          <div className="w-2 h-2 rounded-full bg-amber-500 mt-1.5 shrink-0" />
+                                          <p className="text-sm text-slate-600 leading-relaxed">{point.trim()}.</p>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Recalculate */}
+                          <div className="pt-4 flex justify-center">
+                            <button
+                              onClick={() => handleRunSentimentAnalysis(true)}
+                              className="text-[11px] font-bold text-slate-400 hover:text-primary uppercase tracking-[0.2em] transition-all flex items-center gap-2 group"
+                            >
+                              <span className="material-symbols-outlined text-sm group-hover:rotate-180 transition-transform duration-500">sync</span>
+                              Recalculate Intelligence
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })() : (
+                  <div className="flex-1 flex flex-col items-center justify-center py-24 bg-white rounded-2xl border border-outline-variant/10 shadow-sm text-center p-8">
+                    <div className="w-24 h-24 bg-rose-50 rounded-3xl flex items-center justify-center text-rose-500 mb-8 border border-rose-100 shadow-sm relative group">
+                      <span className="material-symbols-outlined text-5xl transition-transform group-hover:scale-110 duration-300">psychology</span>
+                      <div className="absolute -top-2 -right-2 w-6 h-6 bg-rose-500 text-white rounded-full flex items-center justify-center text-[10px] font-bold animate-bounce">!</div>
+                    </div>
+                    <h3 className="text-3xl font-headline font-bold text-primary mb-4 tracking-tight">Emotional Intelligence Hub</h3>
+                    <p className="text-slate-500 max-w-md mb-12 text-lg leading-relaxed font-medium">
+                      Unlock the hidden dynamics of your team. Our AI will analyze voice patterns and dialogue to map enthusiasm, alignment, and critical friction points across all transcripts.
+                    </p>
+                    <button
+                      onClick={() => handleRunSentimentAnalysis()}
+                      className="bg-primary text-white px-12 py-5 rounded-2xl font-headline font-extrabold text-xs tracking-[0.25em] uppercase hover:bg-primary/90 transition-all shadow-xl shadow-primary/20 active:scale-[0.98] flex items-center gap-4 m3-elevation-2"
+                    >
+                      <span className="material-symbols-outlined">rocket_launch</span>
+                      Run Sentiment Analysis
+                    </button>
+                    <div className="mt-12 flex items-center gap-10 opacity-40">
+                       <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest">
+                         <span className="material-symbols-outlined text-sm">bubble_chart</span>
+                         Spider Graphs
+                       </div>
+                       <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest">
+                         <span className="material-symbols-outlined text-sm">show_chart</span>
+                         Active Sentiment
+                       </div>
+                       <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest">
+                         <span className="material-symbols-outlined text-sm">groups</span>
+                         Tone Profiling
+                       </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

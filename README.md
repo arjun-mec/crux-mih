@@ -1,45 +1,38 @@
 # Cymonic 2.0: Meeting Intelligence Hub
 
-Cymonic 2.0 is a premium AI-powered meeting analytics platform that extracts key decisions, action items, and insights from meeting transcripts. Built with a sleek, modern UI and powered by Gemini 3.1 Flash.
+## The Problem
+Organizations generate massive amounts of unstructured data during meetings, making it challenging to extract actionable insights, track strategic decisions, and manage cross-functional action items. Manually reviewing lengthy transcripts to find critical context or assigned tasks is inefficient and prone to human error.
 
-## ✨ Features
+## The Solution
+Cymonic 2.0 is an AI-powered meeting analytics platform that automates the extraction of key decisions, action items, and executive summaries from meeting transcripts. It provides a centralized "Decision Hub" for tracking strategic choices and features a RAG-based "Chatbot Oracle" that delivers source-grounded answers to natural language queries about past meetings. Users can also export high-fidelity PDF and CSV reports to share insights effortlessly.
 
-- **Intelligence Hub:** Detailed overview of meetings with executive summaries.
-- **Decision Hub:** Centralized view of all strategic decisions across transcripts.
-- **Chatbot Oracle:** Interactive RAG-based chat with source-grounded answers.
-- **Export Capabilities:** High-fidelity PDF and CSV reports for sharing insights.
-- **Multi-File Upload:** Intelligent cross-transcript deduplication and analysis.
-- **Secure Auth:** Integrated with Firebase Authentication.
+## Tech Stack
+- **Programming languages:** Python, JavaScript
+- **Frameworks:** React (with Vite), FastAPI, Tailwind CSS, Framer Motion
+- **Databases:** Firebase (Firestore)
+- **APIs or third-party tools:** Google GenAI API (Gemini 3.1 Flash), Firebase Admin SDK for Authentication, ReportLab (for PDF Generation)
 
-## 🛠️ Tech Stack
-
-- **Frontend:** React, Vite, Tailwind CSS, Framer Motion.
-- **Backend:** FastAPI (Python), Google GenAI SDK (Gemini 3.1).
-- **Database/Auth:** Firebase Admin SDK.
-- **Report Engine:** ReportLab.
-
-## 🚀 Getting Started
+## Setup Instructions
 
 ### 1. Backend Setup
 Navigate to the `backend/` directory.
 
-1.  **Create a Virtual Environment:**
+1. **Install dependencies:**
     ```bash
     python -m venv venv
-    source venv/bin/activate  # On Windows: venv\Scripts\activate
-    ```
-2.  **Install Dependencies:**
-    ```bash
+    # On Windows: venv\Scripts\activate
+    # On Mac/Linux: source venv/bin/activate
+    
     pip install -r requirements.txt
     ```
-3.  **Environment Variables (`.env`):**
-    Create a `.env` file in the `backend/` root:
+
+    Ensure you configure your environment variables. Create a `.env` file in the `backend/` root:
     ```env
     GEMINI_API_KEY=your_gemini_api_key_here
     ```
-4.  **Firebase Configuration:**
-    Place your `firebase_credentials.json` in the `backend/` directory. This file is ignored by git for security.
-5.  **Run Server:**
+    Also place your `firebase_credentials.json` file in the `backend/` directory for database and auth access.
+
+2. **Run the project locally:**
     ```bash
     uvicorn main:app --reload
     ```
@@ -47,23 +40,15 @@ Navigate to the `backend/` directory.
 ### 2. Frontend Setup
 Navigate to the `frontend/` directory.
 
-1.  **Install Dependencies:**
+1. **Install dependencies:**
     ```bash
     npm install
     ```
-2.  **Run Development Server:**
+
+2. **Run the project locally:**
     ```bash
     npm run dev
     ```
 
-## 🔒 Security Note
-- Never commit your `.env` or `firebase_credentials.json` files.
-- The root `.gitignore` is pre-configured to ignore these sensitive assets.
-
-## 📂 Project Structure
-- `/backend`: FastAPI server, Gemini logic, and data processing.
-- `/frontend`: React application with high-fidelity UI components.
-- `/demo files`: Sample transcripts for testing.
-
 ---
-Built with ❤️ by Antigravity
+*Built with ❤️ by Antigravity*
